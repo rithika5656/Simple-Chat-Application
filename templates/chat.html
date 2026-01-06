@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.5.4/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0f2f5;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: 320px;
+            background: white;
+            border-right: 1px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .sidebar-header h2 {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 20px;
+        }
+
+        .user-info {
+            margin-top: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .user-info span {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 12px;
+            text-decoration: none;
+        }
+
+        .logout-btn:hover {
+            background: rgba(255,255,255,0.3);
+        }
+
+        .user-list {
+            flex: 1;
+            overflow-y: auto;
+        }
+
+        .user-list-header {
+            padding: 15px 20px;
+            font-size: 12px;
+            text-transform: uppercase;
+            color: #666;
+            letter-spacing: 1px;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .user-item {
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: background 0.2s;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .user-item:hover {
+            background: #f5f5f5;
+        }
+
+        .user-item.active {
+            background: #e8f0fe;
+        }
+
+        .user-avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: 600;
+            font-size: 18px;
+        }
+
+        .user-details {
+            flex: 1;
+        }
+
+        .user-name {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .user-status {
+            font-size: 12px;
+            color: #666;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+
+        .status-dot.online {
+            background: #4caf50;
+        }
+
+        /* Chat Area */
+        .chat-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: #f0f2f5;
+        }
+
+        .chat-header {
+            padding: 15px 25px;
+            background: white;
+            border-bottom: 1px solid #e0e0e0;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .chat-header .user-avatar {
+            width: 40px;
+            height: 40px;
+            font-size: 16px;
+        }
+
+        .chat-header-info h3 {
+            color: #333;
+            font-size: 16px;
+        }
+
+        .chat-header-info span {
+            font-size: 12px;
+            color: #666;
+        }
+
+        .no-chat-selected {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: #666;
+        }
+
+        .no-chat-selected .icon {
+            font-size: 80px;
+            margin-bottom: 20px;
+        }
+
+        .no-chat-selected h3 {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .message {
+            max-width: 65%;
+            padding: 12px 16px;
+            border-radius: 18px;
+            position: relative;
+        }
+
+        .message.sent {
+            align-self: flex-end;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-bottom-right-radius: 4px;
+        }
+
+        .message.received {
+            align-self: flex-start;
+            background: white;
+            color: #333;
+            border-bottom-left-radius: 4px;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        }
+
+        .message-content {
+            word-wrap: break-word;
+        }
+
+        .message-time {
+            font-size: 10px;
+            opacity: 0.7;
+            margin-top: 5px;
+            text-align: right;
+        }
+
+        .message-input-container {
+            padding: 15px 25px;
+            background: white;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .message-input-wrapper {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+
+        .message-input {
+            flex: 1;
+            padding: 12px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 25px;
+            font-size: 14px;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .message-input:focus {
+            border-color: #667eea;
+        }
+
+        .send-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.2s;
+        }
+
+        .send-btn:hover {
+            transform: scale(1.1);
+        }
+
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 100%;
+                position: absolute;
+                z-index: 10;
+                transform: translateX(-100%);
+                transition: transform 0.3s;
+            }
+
+            .sidebar.open {
+                transform: translateX(0);
+            }
+
+            .chat-area {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h2>💬 Simple Chat</h2>
+                <div class="user-info">
+                    <span>Logged in as <strong>{{ username }}</strong></span>
+                    <a href="/logout" class="logout-btn">Logout</a>
+                </div>
+            </div>
+            <div class="user-list">
+                <div class="user-list-header">Contacts</div>
+                <div id="userList">
+                    <!-- Users will be populated here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Area -->
+        <div class="chat-area">
+            <div id="noChatSelected" class="no-chat-selected">
+                <div class="icon">💬</div>
+                <h3>Welcome to Simple Chat</h3>
+                <p>Select a user from the sidebar to start chatting</p>
+            </div>
+
+            <div id="chatContainer" style="display: none; flex: 1; display: flex; flex-direction: column;">
+                <div class="chat-header">
+                    <div class="user-avatar" id="chatAvatar">U</div>
+                    <div class="chat-header-info">
+                        <h3 id="chatUsername">Username</h3>
+                        <span id="chatStatus">Offline</span>
+                    </div>
+                </div>
+
+                <div class="messages-container" id="messagesContainer">
+                    <!-- Messages will be populated here -->
+                </div>
+
+                <div class="message-input-container">
+                    <div class="message-input-wrapper">
+                        <input type="text" class="message-input" id="messageInput" placeholder="Type a message..." autocomplete="off">
+                        <button class="send-btn" id="sendBtn" disabled>➤</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const username = '{{ username }}';
+        let currentChat = null;
+        let onlineUsers = [];
+        let allUsers = [];
+
+        // Connect to Socket.IO
+        const socket = io();
+
+        socket.on('connect', () => {
+            console.log('Connected to server');
+            socket.emit('get_users');
+        });
+
+        socket.on('user_list', (data) => {
+            allUsers = data.users;
+            onlineUsers = data.online;
+            renderUserList();
+            updateChatStatus();
+        });
+
+        socket.on('new_message', (data) => {
+            if (currentChat === data.from) {
+                addMessage(data, false);
+                scrollToBottom();
+            } else {
+                // Show notification or badge
+                highlightUser(data.from);
+            }
+        });
+
+        socket.on('message_sent', (data) => {
+            addMessage(data, true);
+            scrollToBottom();
+        });
+
+        socket.on('chat_history', (data) => {
+            const container = document.getElementById('messagesContainer');
+            container.innerHTML = '';
+            
+            data.messages.forEach(msg => {
+                addMessage(msg, msg.from === username);
+            });
+            scrollToBottom();
+        });
+
+        function renderUserList() {
+            const container = document.getElementById('userList');
+            container.innerHTML = '';
+
+            allUsers.filter(u => u !== username).forEach(user => {
+                const isOnline = onlineUsers.includes(user);
+                const div = document.createElement('div');
+                div.className = 'user-item' + (currentChat === user ? ' active' : '');
+                div.onclick = () => selectChat(user);
+                div.innerHTML = `
+                    <div class="user-avatar">${user.charAt(0).toUpperCase()}</div>
+                    <div class="user-details">
+                        <div class="user-name">${user}</div>
+                        <div class="user-status">
+                            <span class="status-dot ${isOnline ? 'online' : ''}"></span>
+                            ${isOnline ? 'Online' : 'Offline'}
+                        </div>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            if (allUsers.filter(u => u !== username).length === 0) {
+                container.innerHTML = '<div style="padding: 20px; text-align: center; color: #666;">No other users yet</div>';
+            }
+        }
+
+        function selectChat(user) {
+            currentChat = user;
+            
+            document.getElementById('noChatSelected').style.display = 'none';
+            document.getElementById('chatContainer').style.display = 'flex';
+            
+            document.getElementById('chatAvatar').textContent = user.charAt(0).toUpperCase();
+            document.getElementById('chatUsername').textContent = user;
+            updateChatStatus();
+            
+            document.getElementById('sendBtn').disabled = false;
+            
+            // Fetch history
+            socket.emit('get_history', { with: user });
+            
+            renderUserList();
+        }
+
+        function updateChatStatus() {
+            if (currentChat) {
+                const isOnline = onlineUsers.includes(currentChat);
+                document.getElementById('chatStatus').textContent = isOnline ? 'Online' : 'Offline';
+            }
+        }
+
+        function addMessage(data, isSent) {
+            const container = document.getElementById('messagesContainer');
+            const div = document.createElement('div');
+            div.className = 'message ' + (isSent ? 'sent' : 'received');
+            
+            const time = data.timestamp ? data.timestamp.split(' ')[1].substring(0, 5) : '';
+            
+            div.innerHTML = `
+                <div class="message-content">${escapeHtml(data.content)}</div>
+                <div class="message-time">${time}</div>
+            `;
+            container.appendChild(div);
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const content = input.value.trim();
+            
+            if (!content || !currentChat) return;
+            
+            socket.emit('send_message', {
+                to: currentChat,
+                content: content
+            });
+            
+            input.value = '';
+        }
+
+        function scrollToBottom() {
+            const container = document.getElementById('messagesContainer');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function highlightUser(user) {
+            // Could add notification badge here
+            console.log('New message from:', user);
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Event Listeners
+        document.getElementById('sendBtn').addEventListener('click', sendMessage);
+        
+        document.getElementById('messageInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>
